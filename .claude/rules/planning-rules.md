@@ -1,64 +1,14 @@
 # Planning Rules
 
-## Mandatory Plan Saving
+> **Superseded.** The single source of truth for planning is now the monorepo-wide rules file:
+> [`plans/rules/planning-rules.md`](../../../plans/rules/planning-rules.md)
 
-Before implementing **any** non-trivial feature, change, or fix, the AI agent MUST:
+Summary for this app:
 
-1. **Check** `.claude/plans/` for an existing plan covering the task.
-2. **If no plan exists:** Create a new plan before writing any code.
+- Plans → `OB-backend/plans/YYYY-MM-DD-<slug>-plan.md` (not `.claude/plans/`).
+- Antigravity prompts → `OB-backend/prompts/YYYY-MM-DD-<slug>-prompt.md`.
+- Antigravity reports → `OB-backend/reports/YYYY-MM-DD-<slug>-report.md`.
+- Plans, prompts, and reports in English; chat with the user in Myanmar.
+- Claude Code plans and writes prompts; Antigravity implements and reports. Never implement before the user approves.
 
-## Plan Storage Format
-
-All plans must be saved to:
-
-```
-.claude/plans/YYYY-MM-DD/<feature-slug>.md
-```
-
-- `YYYY-MM-DD` — today's date (see `currentDate` in system context).
-- `<feature-slug>` — short kebab-case descriptor of the feature (e.g., `user-auth-flow`, `product-crud-api`).
-
-## Date Directory
-
-The `YYYY-MM-DD` subdirectory MUST be created automatically if it does not already exist. Never save plans into a wrong-date folder or omit the date.
-
-## Plan Content Structure
-
-Each plan file should contain:
-
-```markdown
-# Plan: <Feature Name>
-
-**Date:** YYYY-MM-DD
-**Status:** Draft / Approved / Implemented
-
-## Objective
-What this feature/change accomplishes.
-
-## Files to Create / Modify
-- `path/to/file.js` — what will change
-
-## Implementation Steps
-1. Step one: description
-2. Step two: description
-   - Sub-step details
-3. Step three: description
-
-## Data Model Changes (if any)
-- New fields, indexes, schema changes
-
-## API Changes (if any)
-- New/modified endpoints, request/response shapes
-
-## Edge Cases & Considerations
-- Error scenarios, validation rules, security concerns
-
-## Test Plan
-- What to test and how
-```
-
-## Enforcement
-
-- The AI agent MUST auto-save the plan to disk before writing any implementation code.
-- If the user provides requirements verbally or in chat, the agent writes the plan, saves it, then proceeds.
-- Plans are not suggestions — they are saved documentation of the implementation approach.
+The old `.claude/plans/YYYY-MM-DD/` folders are kept as history only — do not add new plans there.
