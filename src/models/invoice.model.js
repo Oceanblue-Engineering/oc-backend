@@ -5,6 +5,7 @@ const invoiceItemSchema = new mongoose.Schema(
     no: { type: Number },
     description: { type: String, required: true },
     qty: { type: Number, default: 1 },
+    unit: { type: String, trim: true, default: "" },
     unitPrice: { type: Number, default: 0 },
     amount: { type: Number, default: 0 },
   },
