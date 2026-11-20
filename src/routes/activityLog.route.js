@@ -9,8 +9,7 @@ import { protect, permissionGranted } from "../controllers/administrationPolicy.
 
 const router = express.Router();
 
-router.use(protect);
-router.use(permissionGranted("owner", "admin"));
+router.use("/activity-logs", protect, permissionGranted("owner", "admin"));
 
 router.get("/activity-logs", getActivityLogs);
 router.get("/activity-logs/stats", getActivityLogStats);

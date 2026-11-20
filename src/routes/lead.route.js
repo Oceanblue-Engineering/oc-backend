@@ -7,15 +7,15 @@ import {
   addLeadLog,
   deleteLead,
 } from "../controllers/lead.controller.js";
-import { protect } from "../controllers/administrationPolicy.controller.js";
+import { protect, permissionGranted } from "../controllers/administrationPolicy.controller.js";
 
 const router = express.Router();
 
-router.post("/leads", protect, createLead);
-router.get("/leads", protect, getLeads);
-router.get("/leads/:id", protect, getLeadById);
-router.patch("/leads/:id", protect, updateLead);
-router.post("/leads/:id/log", protect, addLeadLog);
-router.delete("/leads/:id", protect, deleteLead);
+router.post("/leads", protect, permissionGranted("owner", "admin", "manager"), createLead);
+router.get("/leads", protect, permissionGranted("owner", "admin", "manager"), getLeads);
+router.get("/leads/:id", protect, permissionGranted("owner", "admin", "manager"), getLeadById);
+router.patch("/leads/:id", protect, permissionGranted("owner", "admin", "manager"), updateLead);
+router.post("/leads/:id/log", protect, permissionGranted("owner", "admin", "manager"), addLeadLog);
+router.delete("/leads/:id", protect, permissionGranted("owner", "admin", "manager"), deleteLead);
 
 export default router;

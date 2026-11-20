@@ -9,32 +9,32 @@ import { protect, permissionGranted } from "../controllers/administrationPolicy.
 
 const router = express.Router();
 
-// Attendance management operations (restricted to owners and admins)
+// Attendance management operations (owners, admins and managers)
 router.get(
   "/projects/:projectId/attendance",
   protect,
-  permissionGranted("owner", "admin"),
+  permissionGranted("owner", "admin", "manager"),
   getAttendance
 );
 
 router.post(
   "/projects/:projectId/attendance/bulk",
   protect,
-  permissionGranted("owner", "admin"),
+  permissionGranted("owner", "admin", "manager"),
   saveBulkAttendance
 );
 
 router.get(
   "/projects/:projectId/attendance/summary",
   protect,
-  permissionGranted("owner", "admin"),
+  permissionGranted("owner", "admin", "manager"),
   getAttendanceSummary
 );
 
 router.delete(
   "/projects/:projectId/attendance/:attendanceId",
   protect,
-  permissionGranted("owner", "admin"),
+  permissionGranted("owner", "admin", "manager"),
   deleteAttendanceRecord
 );
 

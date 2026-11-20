@@ -4,6 +4,12 @@ import CustomError from "../utils/customError.js";
 import { signToken } from "../services/jwtToken.service.js";
 import mongoose from "mongoose";
 
+// Roles that may be assigned at signup. "owner" and "admin" are privileged:
+// only an owner may create them, so an admin cannot escalate privileges
+// (for example, by minting an owner account) through POST /admin/signup.
+const ALL_ROLES = ["owner", "admin", "manager", "cashier", "worker"];
+const ADMIN_CREATABLE_ROLES = ["manager", "cashier", "worker"];
+
 export const signup = asyncErrorHandler(async (req, res, next) => {
   const {
     name,
@@ -22,6 +28,21 @@ export const signup = asyncErrorHandler(async (req, res, next) => {
 
   if (password !== confirmPassword) {
     return next(new CustomError(400, "Passwords do not match."));
+  }
+
+  // Role guard: an owner may create any role, but the only other role allowed
+  // on this route (admin) may not create owners or other admins.
+  if (!role || !ALL_ROLES.includes(role)) {
+    return next(new CustomError(400, `Invalid role '${role}'.`));
+  }
+
+  if (req.user?.role !== "owner" && !ADMIN_CREATABLE_ROLES.includes(role)) {
+    return next(
+      new CustomError(
+        403,
+        `Access denied. Role '${req.user?.role}' is not authorized to create an account with role '${role}'.`
+      )
+    );
   }
 
   // Only store a Telegram chat id when a real value is provided; an empty

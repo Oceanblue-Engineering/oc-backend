@@ -8,7 +8,7 @@ const router = Router();
 router.get(
   "/delivery-analytics",
   protect,
-  permissionGranted("owner", "admin"),
+  permissionGranted("owner", "admin", "manager"),
   getDeliveryAnalyticsController
 );
 

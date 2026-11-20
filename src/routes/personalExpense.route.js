@@ -15,9 +15,8 @@ import {
 
 const router = express.Router();
 
-// Strict Owner-Only Enforcement on all routes
-router.use(protect);
-router.use(permissionGranted("owner"));
+// Strict Owner-Only Enforcement on all personal-expense routes
+router.use("/personal-expense", protect, permissionGranted("owner"));
 
 router.post("/personal-expense", createPersonalExpense);
 router.get("/personal-expense", getPersonalExpenses);
