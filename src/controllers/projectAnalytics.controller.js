@@ -288,12 +288,22 @@ export const getProjectFinancialSummary = asyncErrorHandler(async (req, res, nex
   // Calculate financial metrics
   const totalCost = totalExpenses + totalPayroll;
 
-  // Method (A): Get invoices & receipts linked to this project (excluding softDeleted & cancelled)
-  const projectInvoices = await Invoice.find({
-    projectId: id,
-    softDeleted: false,
-    status: { $ne: "cancelled" },
-  });
+  // Method (A): Get billable invoices & receipts linked to this project
+  // Exclude quotations, drafts, and cancelled records from billed revenue.
+  const [projectInvoices, projectQuotations] = await Promise.all([
+    Invoice.find({
+      projectId: id,
+      softDeleted: false,
+      documentType: { $ne: "quotation" },
+      status: { $nin: ["cancelled", "draft"] },
+    }),
+    Invoice.find({
+      projectId: id,
+      softDeleted: false,
+      documentType: "quotation",
+      status: { $ne: "cancelled" },
+    }),
+  ]);
 
   const totalInvoiced = projectInvoices.reduce(
     (sum, inv) => sum + (Number(inv.totalAmount) || 0),
@@ -302,9 +312,13 @@ export const getProjectFinancialSummary = asyncErrorHandler(async (req, res, nex
   const totalPaid = projectInvoices
     .filter((inv) => inv.status === "paid")
     .reduce((sum, inv) => sum + (Number(inv.totalAmount) || 0), 0);
+  const quotedAmount = projectQuotations.reduce(
+    (sum, q) => sum + (Number(q.totalAmount) || 0),
+    0
+  );
 
-  // If project has issued/paid invoices, use total invoiced value as revenue.
-  // If no invoices exist yet, fallback to 25% markup estimation (totalCost * 1.25).
+  // If project has issued/paid invoices or receipts, use total invoiced value as revenue.
+  // If no billable invoices exist yet, fallback to 25% markup estimation (totalCost * 1.25).
   const hasInvoices = projectInvoices.length > 0 && totalInvoiced > 0;
   const estimatedRevenue = hasInvoices
     ? totalInvoiced
@@ -343,6 +357,8 @@ export const getProjectFinancialSummary = asyncErrorHandler(async (req, res, nex
         totalPaid,
         hasInvoices,
         invoiceCount: projectInvoices.length,
+        quotationCount: projectQuotations.length,
+        quotedAmount,
         expenseCount: expenses.length,
         attendanceCount: attendanceRecords.length,
       },

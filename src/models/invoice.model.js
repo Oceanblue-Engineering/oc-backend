@@ -3,11 +3,19 @@ import mongoose from "mongoose";
 const invoiceItemSchema = new mongoose.Schema(
   {
     no: { type: Number },
-    description: { type: String, required: true },
+    description: { type: String, trim: true, default: "" },
     qty: { type: Number, default: 1 },
     unit: { type: String, trim: true, default: "" },
     unitPrice: { type: Number, default: 0 },
     amount: { type: Number, default: 0 },
+  },
+  { _id: false }
+);
+
+const categorySectionSchema = new mongoose.Schema(
+  {
+    title: { type: String, trim: true, default: "" },
+    items: { type: [invoiceItemSchema], default: [] },
   },
   { _id: false }
 );
@@ -69,6 +77,10 @@ const invoiceSchema = new mongoose.Schema(
       required: true,
     },
     items: [invoiceItemSchema],
+    categorySections: {
+      type: [categorySectionSchema],
+      default: [],
+    },
     subTotal: {
       type: Number,
       default: 0,

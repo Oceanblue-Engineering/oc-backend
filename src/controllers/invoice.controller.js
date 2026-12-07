@@ -4,6 +4,34 @@ import { createDateFilter } from "../utils/dateFilter.utils.js";
 import Invoice from "../models/invoice.model.js";
 import mongoose from "mongoose";
 
+const sanitizeCategorySections = (rawSections) => {
+  if (!Array.isArray(rawSections)) return [];
+  return rawSections.map((section) => ({
+    title: typeof section?.title === "string" ? section.title.trim() : "",
+    items: Array.isArray(section?.items)
+      ? section.items.map((item, idx) => ({
+          no: item?.no ?? idx + 1,
+          description:
+            typeof item?.description === "string" ? item.description : "",
+          qty: Number(item?.qty) || 0,
+          unit: typeof item?.unit === "string" ? item.unit.trim() : "",
+          unitPrice: Number(item?.unitPrice) || 0,
+          amount: Number(item?.amount) || 0,
+        }))
+      : [],
+  }));
+};
+
+const flattenCategorySections = (sections) => {
+  const flat = [];
+  for (const section of sections) {
+    for (const item of section.items || []) {
+      flat.push({ ...item, no: flat.length + 1 });
+    }
+  }
+  return flat;
+};
+
 export const createInvoice = asyncErrorHandler(async (req, res, next) => {
   const {
     invoiceNo,
@@ -16,6 +44,7 @@ export const createInvoice = asyncErrorHandler(async (req, res, next) => {
     paymentReceivedDate,
     billTo,
     items,
+    categorySections,
     subTotal,
     discountOrTaxLabel,
     discountOrTaxAmount,
@@ -44,6 +73,11 @@ export const createInvoice = asyncErrorHandler(async (req, res, next) => {
   }
 
   const adminId = req.user?._id || null;
+  const sanitizedSections = sanitizeCategorySections(categorySections);
+  const resolvedItems =
+    Array.isArray(items) && items.length > 0
+      ? items
+      : flattenCategorySections(sanitizedSections);
 
   const invoice = await Invoice.create({
     invoiceNo,
@@ -58,7 +92,8 @@ export const createInvoice = asyncErrorHandler(async (req, res, next) => {
         ? paymentReceivedDate || new Date()
         : paymentReceivedDate || null,
     billTo,
-    items: items || [],
+    items: resolvedItems,
+    categorySections: sanitizedSections,
     subTotal: subTotal || 0,
     discountOrTaxLabel: discountOrTaxLabel || "Discount / Tax (%)",
     discountOrTaxAmount: discountOrTaxAmount || 0,
@@ -153,26 +188,90 @@ export const getInvoices = asyncErrorHandler(async (req, res, next) => {
     }
   }
 
+  const isBillableExpr = {
+    $and: [
+      { $ne: ["$documentType", "quotation"] },
+      { $not: [{ $in: ["$status", ["cancelled", "draft"]] }] },
+    ],
+  };
+
   const statsAggregation = await Invoice.aggregate([
     { $match: statsMatch },
     {
       $group: {
         _id: null,
-        totalInvoicedAmount: { $sum: "$totalAmount" },
+        totalInvoicedAmount: {
+          $sum: { $cond: [isBillableExpr, "$totalAmount", 0] },
+        },
         paidAmount: {
           $sum: {
-            $cond: [{ $eq: ["$status", "paid"] }, "$totalAmount", 0],
+            $cond: [
+              {
+                $and: [
+                  { $ne: ["$documentType", "quotation"] },
+                  { $eq: ["$status", "paid"] },
+                ],
+              },
+              "$totalAmount",
+              0,
+            ],
+          },
+        },
+        quotedAmount: {
+          $sum: {
+            $cond: [
+              {
+                $and: [
+                  { $eq: ["$documentType", "quotation"] },
+                  { $ne: ["$status", "cancelled"] },
+                ],
+              },
+              "$totalAmount",
+              0,
+            ],
           },
         },
         totalCount: { $sum: 1 },
+        quotationCount: {
+          $sum: {
+            $cond: [
+              {
+                $and: [
+                  { $eq: ["$documentType", "quotation"] },
+                  { $ne: ["$status", "cancelled"] },
+                ],
+              },
+              1,
+              0,
+            ],
+          },
+        },
         paidCount: {
           $sum: {
-            $cond: [{ $eq: ["$status", "paid"] }, 1, 0],
+            $cond: [
+              {
+                $and: [
+                  { $ne: ["$documentType", "quotation"] },
+                  { $eq: ["$status", "paid"] },
+                ],
+              },
+              1,
+              0,
+            ],
           },
         },
         issuedCount: {
           $sum: {
-            $cond: [{ $eq: ["$status", "issued"] }, 1, 0],
+            $cond: [
+              {
+                $and: [
+                  { $ne: ["$documentType", "quotation"] },
+                  { $eq: ["$status", "issued"] },
+                ],
+              },
+              1,
+              0,
+            ],
           },
         },
       },
@@ -182,7 +281,9 @@ export const getInvoices = asyncErrorHandler(async (req, res, next) => {
   const stats = statsAggregation[0] || {
     totalInvoicedAmount: 0,
     paidAmount: 0,
+    quotedAmount: 0,
     totalCount: 0,
+    quotationCount: 0,
     paidCount: 0,
     issuedCount: 0,
   };
@@ -223,7 +324,90 @@ export const updateInvoice = asyncErrorHandler(async (req, res, next) => {
     return next(new CustomError(400, "Invalid invoice ID format"));
   }
 
-  const updateData = { ...req.body };
+  const allowedFields = [
+    "invoiceNo",
+    "quotationNo",
+    "documentType",
+    "invoiceDate",
+    "paymentTerms",
+    "validityTerms",
+    "paymentMethod",
+    "paymentReceivedDate",
+    "billTo",
+    "items",
+    "categorySections",
+    "subTotal",
+    "discountOrTaxLabel",
+    "discountOrTaxAmount",
+    "totalAmount",
+    "remarks",
+    "currency",
+    "status",
+    "preparedBy",
+    "orderId",
+    "projectId",
+    "storefrontId",
+  ];
+
+  const updateData = {};
+  for (const field of allowedFields) {
+    if (Object.prototype.hasOwnProperty.call(req.body, field)) {
+      updateData[field] = req.body[field];
+    }
+  }
+
+  if (updateData.invoiceNo !== undefined) {
+    const trimmedInvoiceNo = String(updateData.invoiceNo || "").trim();
+    if (!trimmedInvoiceNo) {
+      return next(new CustomError(400, "Invoice Number is required"));
+    }
+    updateData.invoiceNo = trimmedInvoiceNo;
+
+    const duplicate = await Invoice.findOne({
+      invoiceNo: trimmedInvoiceNo,
+      _id: { $ne: id },
+      softDeleted: false,
+    });
+    if (duplicate) {
+      return next(
+        new CustomError(
+          400,
+          `Invoice Number ${trimmedInvoiceNo} already exists`
+        )
+      );
+    }
+  }
+
+  if (updateData.billTo !== undefined && !updateData.billTo?.name) {
+    return next(new CustomError(400, "Customer Name is required"));
+  }
+
+  if (Object.prototype.hasOwnProperty.call(updateData, "categorySections")) {
+    const sanitizedSections = sanitizeCategorySections(
+      updateData.categorySections
+    );
+    updateData.categorySections = sanitizedSections;
+    if (
+      !Object.prototype.hasOwnProperty.call(updateData, "items") ||
+      !Array.isArray(updateData.items) ||
+      updateData.items.length === 0
+    ) {
+      updateData.items = flattenCategorySections(sanitizedSections);
+    }
+  }
+
+  for (const refField of ["orderId", "projectId", "storefrontId"]) {
+    if (Object.prototype.hasOwnProperty.call(updateData, refField)) {
+      const val = updateData[refField];
+      updateData[refField] =
+        val && mongoose.Types.ObjectId.isValid(val) ? val : null;
+    }
+  }
+
+  if (Object.prototype.hasOwnProperty.call(updateData, "paymentReceivedDate")) {
+    updateData.paymentReceivedDate = updateData.paymentReceivedDate || null;
+  }
+
   if (updateData.status === "paid" && !updateData.paymentReceivedDate) {
     updateData.paymentReceivedDate = new Date();
   }
